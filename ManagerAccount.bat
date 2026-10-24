@@ -20,38 +20,111 @@ echo ==========================================================
 echo         MANAGER ACCOUNT - FLYFF (MENÚ PRINCIPAL)
 echo ==========================================================
 echo.
-echo   [1] Iniciar Aplicación
-echo   [2] Actualizar Aplicación (Git Pull)
-echo   [3] Detener / Quitar de Ejecución
-echo   [4] Reparar Instalación y Dependencias
-echo   [5] Ver Logs del Servidor
-echo   [6] Salir
+echo   [1] Iniciar Aplicación de Escritorio Nativa (WebView2 - Ultra Rápida)
+echo   [2] Iniciar Aplicación de Escritorio (CustomTkinter)
+echo   [3] Iniciar Servidor / Interfaz en Navegador Web
+echo   [4] Actualizar Aplicación (Git Pull)
+echo   [5] Detener / Quitar de Ejecución
+echo   [6] Reparar Instalación y Dependencias
+echo   [7] Ver Logs del Servidor
+echo   [8] Salir
 echo.
 echo ==========================================================
-set /p opcion="Seleccione una opción [1-6]: "
+set /p opcion="Seleccione una opción [1-8]: "
 
-if "%opcion%"=="1" goto INICIAR
-if "%opcion%"=="2" goto ACTUALIZAR
-if "%opcion%"=="3" goto DETENER
-if "%opcion%"=="4" goto REPARAR
-if "%opcion%"=="5" goto VER_LOGS
-if "%opcion%"=="6" goto SALIR
+if "%opcion%"=="1" goto INICIAR_WEBVIEW
+if "%opcion%"=="2" goto INICIAR_DESKTOP
+if "%opcion%"=="3" goto INICIAR_WEB
+if "%opcion%"=="4" goto ACTUALIZAR
+if "%opcion%"=="5" goto DETENER
+if "%opcion%"=="6" goto REPARAR
+if "%opcion%"=="7" goto VER_LOGS
+if "%opcion%"=="8" goto SALIR
 
 echo.
 echo [!] Opción no válida. Intente de nuevo.
 timeout /t 2 >nul
 goto MENU
 
-:INICIAR
+:INICIAR_WEBVIEW
 cls
 echo ==========================================================
-echo                INICIANDO MANAGER ACCOUNT
+echo    INICIANDO APLICACIÓN NATIVA FLYFF (WEBVIEW2)
 echo ==========================================================
 echo.
 
 if not exist "backend\venv" (
     echo [ERROR] No se detectó el entorno virtual en backend\venv.
-    echo Por favor, ejecuta primero la Opción [4] Reparar o 'instalar.bat'.
+    echo Por favor, ejecuta primero la Opción [6] Reparar o 'instalar.bat'.
+    echo.
+    pause
+    goto MENU
+)
+
+echo [*] Abriendo ventana nativa de escritorio ultra fluida...
+if exist "backend\venv\Scripts\pythonw.exe" (
+    start "" "backend\venv\Scripts\pythonw.exe" run_desktop_webview.py
+    echo [OK] Aplicación de escritorio WebView2 iniciada.
+    timeout /t 2 >nul
+    goto MENU
+)
+
+if exist "backend\venv\Scripts\python.exe" (
+    start "" "backend\venv\Scripts\python.exe" run_desktop_webview.py
+    echo [OK] Aplicación de escritorio WebView2 iniciada.
+    timeout /t 2 >nul
+    goto MENU
+)
+
+echo [ERROR] No se encontró el ejecutable de Python en backend\venv\Scripts\
+pause
+goto MENU
+
+:INICIAR_DESKTOP
+cls
+echo ==========================================================
+echo     INICIANDO APLICACIÓN DE ESCRITORIO (CUSTOMTKINTER)
+echo ==========================================================
+echo.
+
+if not exist "backend\venv" (
+    echo [ERROR] No se detectó el entorno virtual en backend\venv.
+    echo Por favor, ejecuta primero la Opción [6] Reparar o 'instalar.bat'.
+    echo.
+    pause
+    goto MENU
+)
+
+echo [*] Abriendo interfaz de escritorio CustomTkinter...
+if exist "backend\venv\Scripts\pythonw.exe" (
+    start "" "backend\venv\Scripts\pythonw.exe" run_desktop.py
+    echo [OK] Aplicación de escritorio iniciada.
+    timeout /t 2 >nul
+    goto MENU
+)
+
+if exist "backend\venv\Scripts\python.exe" (
+    start "" "backend\venv\Scripts\python.exe" run_desktop.py
+    echo [OK] Aplicación de escritorio iniciada.
+    timeout /t 2 >nul
+    goto MENU
+)
+
+echo [ERROR] No se encontró el ejecutable de Python en backend\venv\Scripts\
+pause
+goto MENU
+
+
+:INICIAR_WEB
+cls
+echo ==========================================================
+echo                INICIANDO SERVIDOR WEB FLYFF
+echo ==========================================================
+echo.
+
+if not exist "backend\venv" (
+    echo [ERROR] No se detectó el entorno virtual en backend\venv.
+    echo Por favor, ejecuta primero la Opción [5] Reparar o 'instalar.bat'.
     echo.
     pause
     goto MENU
@@ -94,6 +167,7 @@ echo [OK] Servidor iniciado correctamente en http://localhost:5000
 echo.
 pause
 goto MENU
+
 
 :VER_LOGS
 cls

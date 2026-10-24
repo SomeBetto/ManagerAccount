@@ -1,0 +1,16 @@
+[
+    {
+        "id": "1",
+        "title": "Clockworks",
+        "notes": "Boss de Guild",
+        "duration_seconds": 3600,
+        "target_timestamp": 1792855470.639793
+    },
+    {
+        "id": "2",
+        "title": "Red Meteonyker",
+        "notes": "Respawn cada 2 horas",
+        "duration_seconds": 7200,
+        "target_timestamp": 1792859070.639793
+    }
+]

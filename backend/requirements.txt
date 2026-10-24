@@ -3,3 +3,6 @@ flask-cors
 openpyxl
 opencv-python
 zxing-cpp
+customtkinter
+pillow
+pywebview

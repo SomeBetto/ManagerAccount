@@ -54,12 +54,19 @@
 ## 📥 Instalación y Uso
 
 1. Ejecuta el archivo `instalar.bat` para configurar Python, Git y el entorno virtual (`venv`).
-2. Ejecuta `ManagerAccount.bat` para acceder al **Menú Principal Interactivo**:
-   - **[1] Iniciar Aplicación:** Abre el servidor local en segundo plano y lanza el navegador en `http://localhost:5000`.
-   - **[2] Actualizar Aplicación:** Consulta y descarga automáticamente los últimos cambios desde Git y actualiza sus dependencias.
-   - **[3] Detener / Quitar de Ejecución:** Cierra de forma segura el servidor y libera el puerto 5000.
-   - **[4] Reparar Instalación:** Verifica, reconstruye el entorno virtual (`venv`), repara dependencias de Python y restaura carpetas y configuraciones faltantes.
-   - **[5] Salir:** Cierra la consola.
+2. **Accesos Directos de Escritorio:**
+   - **`Iniciar_Desktop.bat`**: Abre la aplicación de escritorio nativa **WebView2** (ultra rápida, acelerada por GPU a 60 FPS, diseño Glassmorphism).
+   - **`Iniciar_CustomTkinter.bat`**: Abre la aplicación de escritorio en **CustomTkinter** optimizada.
+3. Ejecuta `ManagerAccount.bat` para acceder al **Menú Principal Interactivo**:
+   - **[1] Iniciar Aplicación de Escritorio Nativa (WebView2 - Ultra Rápida)**
+   - **[2] Iniciar Aplicación de Escritorio (CustomTkinter)**
+   - **[3] Iniciar Servidor / Interfaz en Navegador Web**
+   - **[4] Actualizar Aplicación (Git Pull)**
+   - **[5] Detener / Quitar de Ejecución**
+   - **[6] Reparar Instalación y Dependencias**
+   - **[7] Ver Logs del Servidor**
+   - **[8] Salir**
+
 
 ---
 
