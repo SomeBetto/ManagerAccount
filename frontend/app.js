@@ -713,9 +713,10 @@ function renderAccounts() {
                     <button class="btn-secondary" style="padding:0.2rem 0.5rem; font-size:0.8rem; color:#eab308; border-color:rgba(234,179,8,0.4);" onclick="copyAccountOtp(${acc.id})" title="Copiar OTP Respaldo"><i class="fa-solid fa-shield-halved"></i> OTP Respaldo</button>
                     ` : ''}
                     ${acc.totp_secret ? `
-                    <button class="btn-primary" style="padding:0.2rem 0.5rem; font-size:0.8rem;" onclick="copyAccountTotp(${acc.id})" title="Copiar Código TOTP 6 Dígitos"><i class="fa-solid fa-key"></i> TOTP</button>
+                    <button class="btn-primary totp-btn-with-ring" style="padding:0.2rem 0.55rem; font-size:0.8rem;" onclick="copyAccountTotp(${acc.id}, event)" title="Copiar Código TOTP 6 Dígitos">
+                        <i class="fa-solid fa-key"></i> <span>TOTP</span> ${renderTotpRingHTML('sm')}
+                    </button>
                     ` : ''}
-                    <button class="btn-autologin" onclick="triggerAutoLogin(${acc.id})" title="Auto-Login (UAC)"><i class="fa-solid fa-keyboard"></i> Auto-Login</button>
                 </div>
             </div>
         </div>
@@ -1051,9 +1052,10 @@ function renderCharactersHTML(list, targetGridId = 'characters-grid') {
                             <button class="btn-secondary" style="padding:0.2rem 0.5rem; font-size:0.8rem;" onclick="copyCharacterPassword(${char.id})" title="${i18n('action_copy_pass')}"><i class="fa-solid fa-key"></i> Pass</button>
                             <button class="btn-secondary" style="padding:0.2rem 0.5rem; font-size:0.8rem;" onclick="copyAccountPin(${char.account_id})" title="${i18n('action_copy_pin')}"><i class="fa-solid fa-lock"></i> PIN</button>
                             ${acc && acc.totp_secret ? `
-                            <button class="btn-primary" style="padding:0.2rem 0.5rem; font-size:0.8rem;" onclick="copyAccountTotp(${char.account_id})" title="Copiar Código TOTP 6 Dígitos"><i class="fa-solid fa-key"></i> TOTP</button>
+                            <button class="btn-primary totp-btn-with-ring" style="padding:0.2rem 0.55rem; font-size:0.8rem;" onclick="copyAccountTotp(${char.account_id}, event)" title="Copiar Código TOTP 6 Dígitos">
+                                <i class="fa-solid fa-key"></i> <span>TOTP</span> ${renderTotpRingHTML('sm')}
+                            </button>
                             ` : ''}
-                            <button class="btn-autologin" style="padding:0.2rem 0.5rem; font-size:0.8rem;" onclick="triggerAutoLogin(${char.account_id})" title="Auto-Login (UAC)"><i class="fa-solid fa-keyboard"></i> Auto-Login</button>
                         </div>
                     </div>
                 </div>
@@ -1356,6 +1358,9 @@ function openCharInfoModal(charId) {
         ${acc.otp_token ? `
         <button class="btn-secondary" onclick="copyAccountOtp(${acc.id})"><i class="fa-solid fa-shield-halved"></i> OTP</button>
         ` : ''}
+        ${acc.totp_secret ? `
+        <button class="btn-primary totp-btn-with-ring" onclick="copyAccountTotp(${acc.id}, event)"><i class="fa-solid fa-key"></i> <span>TOTP</span> ${renderTotpRingHTML('sm')}</button>
+        ` : ''}
     `;
     document.getElementById('char-info-modal').classList.add('show');
 }
@@ -1388,11 +1393,21 @@ function copyAccountOtp(id) {
     if (acc) copyToClipboard(acc.otp_token);
 }
 
-async function copyAccountTotp(id) {
+async function copyAccountTotp(id, event = null) {
+    if (event) event.stopPropagation();
+    const triggerEl = event?.currentTarget || event?.target?.closest('button, .credential-pill') || document.activeElement;
     const acc = accounts.find(a => a.id == id);
     if (acc && acc.totp_secret) {
         const code = await generateTOTP(acc.totp_secret);
-        copyToClipboard(code);
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(code).then(() => {
+                showCopyFeedback(triggerEl);
+            }).catch(() => {
+                fallbackCopyTextToClipboard(code, triggerEl);
+            });
+        } else {
+            fallbackCopyTextToClipboard(code, triggerEl);
+        }
     }
 }
 
@@ -1986,46 +2001,169 @@ function removeParticipant(participantId) {
 // Coupon System Logic
 // ---------------------------------------------------------
 
+function getCouponMetaFallback() {
+    try {
+        return JSON.parse(localStorage.getItem('couponMetaFallback') || '{}');
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveCouponMetaFallback(id, updates) {
+    const meta = getCouponMetaFallback();
+    meta[id] = { ...(meta[id] || {}), ...updates };
+    localStorage.setItem('couponMetaFallback', JSON.stringify(meta));
+}
+
+function getTodayDateString() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
 function fetchCoupons() {
     fetch(`${API_URL}/coupons`)
         .then(res => res.json())
         .then(data => {
-            coupons = data;
+            const rawCoupons = Array.isArray(data) ? data : [];
+            const meta = getCouponMetaFallback();
+            const todayStr = getTodayDateString();
+
+            coupons = rawCoupons.map(c => {
+                const localMeta = meta[c.id] || {};
+                const expDate = (c.expiration_date !== undefined && c.expiration_date !== null && c.expiration_date !== '')
+                    ? String(c.expiration_date).split(' ')[0].split('T')[0]
+                    : (localMeta.expiration_date || '');
+
+                let isEnabled = (c.enabled !== undefined && c.enabled !== null)
+                    ? (c.enabled !== false && String(c.enabled).toLowerCase() !== 'false' && c.enabled !== 0)
+                    : (localMeta.enabled !== undefined ? localMeta.enabled : true);
+
+                if (localMeta.enabled === false && c.enabled === undefined) {
+                    isEnabled = false;
+                }
+
+                const isExpired = Boolean(expDate && expDate.length === 10 && expDate < todayStr);
+                if (isExpired && isEnabled) {
+                    isEnabled = false;
+                    saveCouponMetaFallback(c.id, { enabled: false, expiration_date: expDate });
+                    fetch(`${API_URL}/coupons/${c.id}/toggle`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ enabled: false })
+                    }).catch(() => {});
+                }
+
+                return {
+                    ...c,
+                    expiration_date: expDate,
+                    enabled: isEnabled,
+                    is_expired: isExpired
+                };
+            });
+
             if (redemptionStep === 'coupons') renderCoupons();
         })
         .catch(err => console.error(err));
 }
 
-function renderCoupons() {
-    const grid = document.getElementById('coupons-grid');
-    if (!grid) return;
-    grid.innerHTML = coupons.map(coupon => `
-        <div class="card coupon-card">
-            <div class="card-header">
-                <div style="display:flex; align-items:center; gap:10px;">
-                    <i class="fa-solid fa-ticket" style="color:var(--primary); font-size:1.5rem;"></i>
-                    <h3 style="margin:0;">${coupon.name}</h3>
-                </div>
-                <button class="icon-btn delete" onclick="deleteCoupon(${coupon.id})"><i class="fa-solid fa-trash"></i></button>
+async function toggleCouponEnabled(id, enabledState) {
+    saveCouponMetaFallback(id, { enabled: enabledState });
+    const target = coupons.find(c => c.id == id);
+    if (target) target.enabled = enabledState;
+    if (redemptionStep === 'coupons') renderCoupons();
+
+    try {
+        const res = await fetch(`${API_URL}/coupons/${id}/toggle`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: enabledState })
+        });
+        if (res.ok) {
+            fetchCoupons();
+        }
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+function buildCouponCardHTML(coupon) {
+    const isEnabled = coupon.enabled !== false;
+    const statusBadge = isEnabled
+        ? `<span class="badge" style="background:rgba(34,197,94,0.15); color:#4ade80; border:1px solid rgba(34,197,94,0.3); font-size:0.72rem;">Habilitado</span>`
+        : `<span class="badge" style="background:rgba(239,68,68,0.15); color:#f87171; border:1px solid rgba(239,68,68,0.3); font-size:0.72rem;">${coupon.is_expired ? 'Caducado (Deshabilitado)' : 'Deshabilitado'}</span>`;
+
+    const expBadge = coupon.expiration_date
+        ? `<div style="font-size:0.78rem; color:${coupon.is_expired ? '#f87171' : 'rgba(255,255,255,0.65)'}; margin-bottom:0.75rem; display:flex; align-items:center; gap:6px;">
+               <i class="fa-regular fa-calendar-xmark" style="color:${coupon.is_expired ? '#f87171' : 'var(--primary)'};"></i>
+               <span>Caducidad: <strong>${coupon.expiration_date}</strong></span>
+           </div>`
+        : '';
+
+    return `
+    <div class="card coupon-card" style="${!isEnabled ? 'opacity:0.8; border-color:rgba(239,68,68,0.25);' : ''}">
+        <div class="card-header">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <i class="fa-solid fa-ticket" style="color:${isEnabled ? 'var(--primary)' : '#f87171'}; font-size:1.5rem;"></i>
+                <h3 style="margin:0;">${coupon.name}</h3>
+                ${statusBadge}
             </div>
-            <div class="card-body" style="padding:1rem;">
-                <div style="background:rgba(255,255,255,0.05); padding:10px; border-radius:5px; margin-bottom:1rem; font-family:monospace; text-align:center; border:1px dashed rgba(255,255,255,0.2); position:relative;">
-                    ${coupon.code}
-                    <button class="icon-btn" onclick="copyText('${coupon.code}', event)" style="position:absolute; right:5px; top:50%; transform:translateY(-50%); opacity:0.6;"><i class="fa-solid fa-copy"></i></button>
-                </div>
-                <p style="opacity:0.7; font-size:0.9rem; margin-bottom:1.5rem;">${coupon.description || 'No description provided.'}</p>
-                
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
-                    <button class="btn-primary" onclick="startRedemption(${coupon.id})" style="width:100%;">
-                        <i class="fa-solid fa-gift"></i> ${i18n('coupon_redeem')}
-                    </button>
-                    <button class="btn-secondary" onclick="showRedeemedCharacters(${coupon.id})" style="width:100%;">
-                        <i class="fa-solid fa-list"></i> ${i18n('coupon_history')}
-                    </button>
-                </div>
+            ${isEnabled ? `
+            <button class="icon-btn delete" onclick="deleteCoupon(${coupon.id})" title="Enviar al Histórico (Deshabilitar)"><i class="fa-solid fa-trash"></i></button>
+            ` : `
+            <button class="icon-btn" onclick="toggleCouponEnabled(${coupon.id}, true)" title="Rehabilitar Cupón" style="color:#4ade80; border-color:rgba(34,197,94,0.3);"><i class="fa-solid fa-rotate-left"></i></button>
+            `}
+        </div>
+        <div class="card-body" style="padding:1rem;">
+            <div style="background:rgba(255,255,255,0.05); padding:10px; border-radius:5px; margin-bottom:0.75rem; font-family:monospace; text-align:center; border:1px dashed rgba(255,255,255,0.2); position:relative;">
+                ${coupon.code}
+                <button class="icon-btn" onclick="copyText('${coupon.code}', event)" style="position:absolute; right:5px; top:50%; transform:translateY(-50%); opacity:0.6;"><i class="fa-solid fa-copy"></i></button>
+            </div>
+            ${expBadge}
+            <p style="opacity:0.7; font-size:0.9rem; margin-bottom:1.5rem;">${coupon.description || 'No description provided.'}</p>
+            
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                ${isEnabled ? `
+                <button class="btn-primary" onclick="startRedemption(${coupon.id})" style="width:100%;">
+                    <i class="fa-solid fa-gift"></i> ${i18n('coupon_redeem')}
+                </button>
+                ` : `
+                <button class="btn-secondary" onclick="toggleCouponEnabled(${coupon.id}, true)" style="width:100%; color:#4ade80; border-color:rgba(34,197,94,0.3);">
+                    <i class="fa-solid fa-check"></i> Habilitar
+                </button>
+                `}
+                <button class="btn-secondary" onclick="showRedeemedCharacters(${coupon.id})" style="width:100%;">
+                    <i class="fa-solid fa-list"></i> ${i18n('coupon_history')}
+                </button>
             </div>
         </div>
-    `).join('') || '<p style="opacity:0.5; font-style:italic; padding:20px;">No coupons available. Create one to get started!</p>';
+    </div>
+    `;
+}
+
+function renderCoupons() {
+    const grid = document.getElementById('coupons-grid');
+    const historySection = document.getElementById('coupons-history-section');
+    const historyGrid = document.getElementById('coupons-history-grid');
+    if (!grid) return;
+
+    const activeCoupons = coupons.filter(c => c.enabled !== false);
+    const disabledCoupons = coupons.filter(c => c.enabled === false);
+
+    grid.innerHTML = activeCoupons.map(buildCouponCardHTML).join('') ||
+        '<p style="opacity:0.5; font-style:italic; padding:20px;">No hay cupones activos actualmente.</p>';
+
+    if (historySection && historyGrid) {
+        if (disabledCoupons.length > 0) {
+            historySection.style.display = 'block';
+            historyGrid.innerHTML = disabledCoupons.map(buildCouponCardHTML).join('');
+        } else {
+            historySection.style.display = 'none';
+            historyGrid.innerHTML = '';
+        }
+    }
 }
 
 function resetCouponFlow() {
@@ -2042,6 +2180,9 @@ async function startRedemption(couponId) {
     activeCouponId = couponId;
     redemptionStep = 'accounts';
     const coupon = coupons.find(c => c.id === couponId);
+
+    const historySection = document.getElementById('coupons-history-section');
+    if (historySection) historySection.style.display = 'none';
 
     document.getElementById('coupon-step-container').style.display = 'block';
     document.getElementById('coupon-step-text').innerText = `${i18n('coupon_step1')}: [${coupon.name}]`;
@@ -2073,8 +2214,8 @@ async function startRedemption(couponId) {
 function selectAccountForRedemption(accountId) {
     selectedRedeemAccountId = accountId;
     redemptionStep = 'characters';
-    const acc = accounts.find(a => a.id === accountId);
-    const coupon = coupons.find(c => c.id === activeCouponId);
+    const acc = accounts.find(a => a.id == accountId);
+    const coupon = coupons.find(c => c.id == activeCouponId);
 
     document.getElementById('coupon-step-text').innerHTML = `
         <div style="display:flex; flex-direction:column; gap:12px;">
@@ -2088,20 +2229,15 @@ function selectAccountForRedemption(accountId) {
             
             <!-- Quick Credentials -->
             <div style="display:flex; gap:10px; flex-wrap:wrap; background:rgba(255,255,255,0.05); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1);">
-                <div class="credential-pill" onclick="copyText('${acc.email}', event)">
-                    <i class="fa-solid fa-envelope"></i> <span>${acc.email}</span> <i class="fa-solid fa-copy" style="opacity:0.5; font-size:0.8rem;" title="${i18n('action_copy_email')}"></i>
+                <div class="credential-pill" onclick="copyText('${acc.email}', event)" title="${i18n('action_copy_email')}">
+                    <i class="fa-solid fa-envelope"></i> <span>${acc.email}</span> <i class="fa-solid fa-copy" style="opacity:0.5; font-size:0.8rem;"></i>
                 </div>
-                <div class="credential-pill" onclick="copyText('${acc.password}', event)">
-                    <i class="fa-solid fa-key"></i> <span>••••••••</span> <i class="fa-solid fa-copy" style="opacity:0.5; font-size:0.8rem;" title="${i18n('action_copy_pass')}"></i>
+                <div class="credential-pill" onclick="copyText('${acc.password}', event)" title="${i18n('action_copy_pass')}">
+                    <i class="fa-solid fa-key"></i> <span>••••••••</span> <i class="fa-solid fa-copy" style="opacity:0.5; font-size:0.8rem;"></i>
                 </div>
-                ${acc.pin ? `
-                <div class="credential-pill" onclick="copyText('${acc.pin}', event)">
-                    <i class="fa-solid fa-shield"></i> <span>••••</span> <i class="fa-solid fa-copy" style="opacity:0.5; font-size:0.8rem;" title="${i18n('action_copy_pin')}"></i>
-                </div>
-                ` : ''}
-                ${acc.otp_token ? `
-                <div class="credential-pill" onclick="copyText('${acc.otp_token}', event)">
-                    <i class="fa-solid fa-shield-halved"></i> <span>••••••</span> <i class="fa-solid fa-copy" style="opacity:0.5; font-size:0.8rem;" title="${i18n('action_copy_otp')}"></i>
+                ${acc.totp_secret ? `
+                <div class="credential-pill" onclick="copyCouponTotp(${acc.id}, event)" title="Copiar Código TOTP 6 Dígitos" style="border-color:rgba(212,175,55,0.4); background:rgba(212,175,55,0.1);">
+                    <i class="fa-solid fa-shield-halved"></i> <span style="color:var(--primary); font-weight:700;">TOTP</span> ${renderTotpRingHTML('sm')} <i class="fa-solid fa-copy" style="opacity:0.7; font-size:0.8rem;"></i>
                 </div>
                 ` : ''}
             </div>
@@ -2251,10 +2387,12 @@ const couponForm = document.getElementById('coupon-form');
 if (couponForm) {
     couponForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const expDate = document.getElementById('coupon-expiration')?.value || '';
         const data = {
             name: document.getElementById('coupon-name').value,
             code: document.getElementById('coupon-code').value,
-            description: document.getElementById('coupon-desc').value
+            description: document.getElementById('coupon-desc').value,
+            expiration_date: expDate
         };
 
         try {
@@ -2264,6 +2402,14 @@ if (couponForm) {
                 body: JSON.stringify(data)
             });
             if (res.ok) {
+                const created = await res.json();
+                if (created && created.id) {
+                    const isExpired = Boolean(expDate && expDate.length === 10 && expDate < getTodayDateString());
+                    saveCouponMetaFallback(created.id, {
+                        enabled: !isExpired,
+                        expiration_date: expDate
+                    });
+                }
                 closeCouponModal();
                 document.getElementById('coupon-form').reset();
                 fetchCoupons();
@@ -2274,17 +2420,28 @@ if (couponForm) {
 
 async function deleteCoupon(id) {
     if (!confirm(i18n('coupon_delete_confirm'))) return;
-    try {
-        await fetch(`${API_URL}/coupons/${id}`, { method: 'DELETE' });
-        fetchCoupons();
-    } catch (e) { console.error(e); }
+    await toggleCouponEnabled(id, false);
 }
 
-function copyText(text, event) {
+async function copyCouponTotp(accountId, event) {
     if (event) event.stopPropagation();
+    const triggerEl = event?.currentTarget || event?.target?.closest('.credential-pill, button');
+    const acc = accounts.find(a => a.id == accountId);
+    if (acc && acc.totp_secret) {
+        const code = await generateTOTP(acc.totp_secret);
+        copyText(code, event, triggerEl);
+    }
+}
+
+function copyText(text, event, fallbackEl = null) {
+    if (event) event.stopPropagation();
+    const container = fallbackEl || event?.currentTarget || event?.target?.closest('.credential-pill, button, div');
+    const icon = event?.target?.classList?.contains('fa-copy')
+        ? event.target
+        : (container?.querySelector('.fa-copy') || event?.target?.querySelector?.('.fa-copy'));
+
     navigator.clipboard.writeText(text).then(() => {
-        // Optional: change icon temporarily or show popup
-        const icon = event?.target.classList.contains('fa-copy') ? event.target : event?.target.querySelector('.fa-copy');
+        if (container) showCopyFeedback(container);
         if (icon) {
             icon.classList.remove('fa-copy');
             icon.classList.add('fa-check');
@@ -2484,12 +2641,7 @@ async function renderCompactList() {
                         <div style="font-size:0.65rem; color:var(--text-muted); text-transform:uppercase; font-weight:600;">TOTP Dinámico</div>
                         <div class="compact-totp-code" id="compact-totp-val-${acc.id}">${totpCode}</div>
                     </div>
-                    <div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
-                        <span style="font-size:0.68rem; color:var(--primary); font-weight:700;">${secondsRemaining}s</span>
-                        <div style="width:40px; background:rgba(255,255,255,0.1); height:4px; border-radius:2px; overflow:hidden;">
-                            <div class="compact-totp-progress" style="width:${progressPct}%;"></div>
-                        </div>
-                    </div>
+                    ${renderTotpRingHTML('lg')}
                 </div>
 
                 <!-- Quick Action Buttons -->
@@ -2505,9 +2657,6 @@ async function renderCompactList() {
                     </button>
                     <button class="compact-action-btn" onclick="copyToClipboard('${acc.pin || ''}', 'PIN copiado')" title="Copiar PIN (${acc.pin || 'N/A'})">
                         <i class="fa-solid fa-lock"></i> PIN
-                    </button>
-                    <button class="compact-action-btn btn-autologin-comp" onclick="triggerAutoLogin(${acc.id})" title="Auto-Login SendInput (UAC)">
-                        <i class="fa-solid fa-bolt"></i> Login
                     </button>
                     <button class="compact-action-btn" onclick="copyToClipboard('${acc.otp_token || ''}', 'OTP Respaldo copiado')" title="Copiar OTP Respaldo">
                         <i class="fa-solid fa-id-card"></i> OTP
@@ -2638,48 +2787,6 @@ function getRecommendedZone(level) {
     if (lvl >= 110 && lvl < 120) return 'Volcane (Meteonyker)';
     if (lvl >= 120 && lvl < 130) return 'Shaduwar (Lykan) / Tower B1-B2';
     return 'Valley of the Risen / Kaillun / Bahara';
-}
-
-// ---------------------------------------------------------
-// Auto-Login API call
-// ---------------------------------------------------------
-async function triggerAutoLogin(accountId) {
-    // Visual feedback
-    const toast = document.createElement('div');
-    toast.style.position = 'fixed';
-    toast.style.bottom = '20px';
-    toast.style.left = '50%';
-    toast.style.transform = 'translateX(-50%)';
-    toast.style.background = 'rgba(212, 175, 55, 0.95)';
-    toast.style.color = '#000';
-    toast.style.padding = '12px 24px';
-    toast.style.borderRadius = '30px';
-    toast.style.zIndex = '9999';
-    toast.style.fontWeight = 'bold';
-    toast.style.boxShadow = '0 10px 25px rgba(0,0,0,0.5)';
-    toast.style.backdropFilter = 'blur(10px)';
-    toast.style.border = '1px solid #fff';
-    toast.innerHTML = '<i class="fa-solid fa-keyboard"></i> Iniciando juego y Auto-Login... Por favor espera';
-    document.body.appendChild(toast);
-
-    setTimeout(() => {
-        toast.style.transition = 'opacity 0.5s';
-        toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 500);
-    }, 4000);
-
-    try {
-        const res = await fetch(`${API_URL}/accounts/${accountId}/autologin`, {
-            method: 'POST'
-        });
-        if (!res.ok) {
-            const data = await res.json();
-            alert(`Error en Auto-Login: ${data.error || 'Desconocido'}`);
-        }
-    } catch (e) {
-        console.error(e);
-        alert('Error conectando al servidor para el Auto-Login.');
-    }
 }
 
 // ---------------------------------------------------------
@@ -3046,7 +3153,13 @@ function renderAccountModalCredentials(acc) {
             <span style="font-weight:bold; font-size:0.9rem; font-family:monospace;">******</span>
             <button class="icon-btn" onclick="copyAccountOtp(${acc.id})" title="${i18n('action_copy_otp')}" style="padding:2px 6px;"><i class="fa-solid fa-shield-halved"></i></button>
         </div>
-        <button class="btn-autologin" onclick="triggerAutoLogin(${acc.id})" title="Auto-Login (UAC)" style="padding:6px 12px; border-radius:8px;"><i class="fa-solid fa-keyboard"></i> Auto-Login</button>
+        ${acc.totp_secret ? `
+        <div style="display:flex; align-items:center; gap:8px; background:rgba(212,175,55,0.1); padding:6px 12px; border-radius:8px; border:1px solid rgba(212,175,55,0.35);">
+            <span style="color:var(--primary); font-weight:700; font-size:0.8rem;">TOTP:</span>
+            ${renderTotpRingHTML('sm')}
+            <button class="icon-btn" onclick="copyAccountTotp(${acc.id}, event)" title="Copiar Código TOTP 6 Dígitos" style="padding:2px 6px; color:var(--primary);"><i class="fa-solid fa-copy"></i></button>
+        </div>
+        ` : ''}
     `;
 }
 
@@ -3170,6 +3283,7 @@ async function renderLoginZones() {
 
                 const charType = char.char_type || 'Unknown';
                 const charTypeLower = charType.toLowerCase ? charType.toLowerCase() : 'unknown';
+                const zoneAcc = accounts.find(a => a.id == char.account_id);
 
                 return `
                     <div class="zone-char-item" style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.05); padding:8px; border-radius:8px; display:flex; flex-direction:column; gap:5px;">
@@ -3183,11 +3297,15 @@ async function renderLoginZones() {
                             <span>Niv. ${char.level} - ${char.class_name}</span>
                             <span class="badge badge-${charTypeLower}" style="font-size:0.65rem; padding:1px 4px;">${charType}</span>
                         </div>
-                        <div style="display:flex; gap:5px; margin-top:3px; justify-content:flex-end;">
+                        <div style="display:flex; gap:5px; margin-top:3px; justify-content:flex-end; align-items:center;">
                             <button class="btn-secondary" style="padding:0.15rem 0.35rem; font-size:0.75rem; border-radius:4px;" onclick="copyToClipboard('${getAccountEmail(char.account_id)}')" title="${i18n('action_copy_email')}"><i class="fa-solid fa-envelope"></i></button>
                             <button class="btn-secondary" style="padding:0.15rem 0.35rem; font-size:0.75rem; border-radius:4px;" onclick="copyCharacterPassword(${char.id})" title="${i18n('action_copy_pass')}"><i class="fa-solid fa-key"></i></button>
                             <button class="btn-secondary" style="padding:0.15rem 0.35rem; font-size:0.75rem; border-radius:4px;" onclick="copyAccountPin(${char.account_id})" title="${i18n('action_copy_pin')}"><i class="fa-solid fa-lock"></i></button>
-                            <button class="btn-autologin" style="padding:0.15rem 0.35rem; font-size:0.75rem; border-radius:4px;" onclick="triggerAutoLogin(${char.account_id})" title="Auto-Login"><i class="fa-solid fa-keyboard"></i></button>
+                            ${zoneAcc && zoneAcc.totp_secret ? `
+                            <button class="btn-primary totp-btn-with-ring" style="padding:0.15rem 0.4rem; font-size:0.72rem; border-radius:4px;" onclick="copyAccountTotp(${char.account_id}, event)" title="Copiar Código TOTP 6 Dígitos">
+                                <i class="fa-solid fa-key"></i> ${renderTotpRingHTML('sm')}
+                            </button>
+                            ` : ''}
                         </div>
                     </div>
                 `;
@@ -5100,9 +5218,81 @@ async function stopAllBuffpangTasks() {
    ========================================================================== */
 
 let otpTimerInterval = null;
+let globalTotpRingInterval = null;
 let screenStream = null;
 let screenScanTimer = null;
 let importedOtpBuffer = [];
+
+function getTotpRemainingMetrics(windowTime = 30) {
+    const exactNowSec = Date.now() / 1000;
+    const elapsedInWindow = exactNowSec % windowTime;
+    const remainingExact = windowTime - elapsedInWindow;
+    const secondsLeft = Math.max(1, Math.ceil(remainingExact));
+    const fractionLeft = Math.max(0, Math.min(1, remainingExact / windowTime));
+    const stateClass = secondsLeft <= 5 ? 'totp-danger' : (secondsLeft <= 10 ? 'totp-warn' : '');
+    return { secondsLeft, fractionLeft, stateClass };
+}
+
+function renderTotpRingHTML(size = 'sm') {
+    const { secondsLeft, fractionLeft, stateClass } = getTotpRemainingMetrics(30);
+    if (size === 'lg') {
+        const radius = 16;
+        const circumference = +(2 * Math.PI * radius).toFixed(2);
+        const dashOffset = +(circumference * (1 - fractionLeft)).toFixed(2);
+        return `<span class="totp-ring-widget totp-ring-lg ${stateClass}" data-circumference="${circumference}" title="Expira en ${secondsLeft}s">
+            <svg class="totp-ring-svg" width="40" height="40" viewBox="0 0 40 40">
+                <circle class="totp-ring-track" cx="20" cy="20" r="${radius}" stroke-width="3.2"></circle>
+                <circle class="totp-ring-progress" cx="20" cy="20" r="${radius}" stroke-width="3.2" stroke-dasharray="${circumference}" stroke-dashoffset="${dashOffset}"></circle>
+            </svg>
+            <span class="totp-ring-sec">${secondsLeft}s</span>
+        </span>`;
+    }
+
+    const radius = 7;
+    const circumference = +(2 * Math.PI * radius).toFixed(2);
+    const dashOffset = +(circumference * (1 - fractionLeft)).toFixed(2);
+    return `<span class="totp-ring-widget ${stateClass}" data-circumference="${circumference}" title="Tiempo restante del código TOTP">
+        <svg class="totp-ring-svg" width="18" height="18" viewBox="0 0 18 18">
+            <circle class="totp-ring-track" cx="9" cy="9" r="${radius}" stroke-width="2.4"></circle>
+            <circle class="totp-ring-progress" cx="9" cy="9" r="${radius}" stroke-width="2.4" stroke-dasharray="${circumference}" stroke-dashoffset="${dashOffset}"></circle>
+        </svg>
+        <span class="totp-ring-sec">${secondsLeft}s</span>
+    </span>`;
+}
+
+function updateAllTotpRings() {
+    const widgets = document.querySelectorAll('.totp-ring-widget');
+    if (!widgets.length) return;
+    const { secondsLeft, fractionLeft, stateClass } = getTotpRemainingMetrics(30);
+
+    widgets.forEach(widget => {
+        const circumference = parseFloat(widget.getAttribute('data-circumference')) || 43.98;
+        const dashOffset = (circumference * (1 - fractionLeft)).toFixed(2);
+
+        widget.classList.remove('totp-warn', 'totp-danger');
+        if (stateClass) widget.classList.add(stateClass);
+
+        const circle = widget.querySelector('.totp-ring-progress');
+        if (circle) {
+            circle.setAttribute('stroke-dashoffset', dashOffset);
+        }
+        const secEl = widget.querySelector('.totp-ring-sec');
+        if (secEl) {
+            const newText = `${secondsLeft}s`;
+            if (secEl.textContent !== newText) {
+                secEl.textContent = newText;
+            }
+        }
+    });
+}
+
+function startGlobalTotpRingTicker() {
+    if (globalTotpRingInterval) return;
+    globalTotpRingInterval = setInterval(updateAllTotpRings, 250);
+}
+
+document.addEventListener('DOMContentLoaded', startGlobalTotpRingTicker);
+startGlobalTotpRingTicker();
 
 // Base32 Decoder
 function base32Decode(base32Str) {
@@ -5397,15 +5587,18 @@ async function renderOtpView() {
 
                         <!-- TOTP Display Box -->
                         <div style="background:rgba(0,0,0,0.3); border:1px solid var(--glass-border); border-radius:10px; padding:15px; text-align:center; margin-bottom:15px; position:relative;">
-                            <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; font-weight:700; letter-spacing:1px; margin-bottom:6px;">
+                            <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; font-weight:700; letter-spacing:1px; margin-bottom:8px;">
                                 Código TOTP Dinámico
                             </div>
-                            <div style="font-family:monospace; font-size:2rem; font-weight:700; letter-spacing:3px; color:var(--primary); text-shadow:0 0 10px rgba(212,175,55,0.3);">
-                                ${formattedCode}
+                            <div style="display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:8px;">
+                                <div style="font-family:monospace; font-size:2rem; font-weight:700; letter-spacing:3px; color:var(--primary); text-shadow:0 0 10px rgba(212,175,55,0.3);">
+                                    ${formattedCode}
+                                </div>
+                                ${renderTotpRingHTML('lg')}
                             </div>
 
                             <!-- Countdown Bar -->
-                            <div style="width:100%; height:4px; background:rgba(255,255,255,0.1); border-radius:2px; margin-top:10px; overflow:hidden;">
+                            <div style="width:100%; height:4px; background:rgba(255,255,255,0.1); border-radius:2px; margin-top:6px; overflow:hidden;">
                                 <div style="height:100%; width:${100 - progressPercent}%; background:var(--primary); transition:width 1s linear;"></div>
                             </div>
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:0.75rem; color:rgba(255,255,255,0.6);">

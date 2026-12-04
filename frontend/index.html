@@ -25,78 +25,41 @@
             </div>
             <div class="nav-links-container" style="overflow-y: auto; flex: 1; margin-bottom: 0.5rem; padding-right: 4px;">
                 <ul class="nav-links">
-                    <!-- Main & Favorites -->
                     <li onclick="switchView('dashboard')" class="active" data-view="dashboard">
                         <i class="fa-solid fa-gauge-high"></i> <span data-i18n="sidebar_dashboard">Dashboard</span>
                     </li>
                     <li onclick="switchView('favorites')" data-view="favorites">
                         <i class="fa-solid fa-star"></i> <span data-i18n="sidebar_favorites">Favorites</span>
                     </li>
-
-                    <!-- Cuentas y Personajes -->
-                    <li class="nav-group expanded">
-                        <div class="nav-group-header" onclick="toggleNavGroup(this)">
-                            <div style="display:flex; align-items:center;">
-                                <i class="fa-solid fa-users-gear"></i>
-                                <span data-i18n="menu_accounts_chars">Cuentas & Personajes</span>
-                            </div>
-                            <i class="fa-solid fa-chevron-down group-arrow"></i>
-                        </div>
-                        <ul class="nav-group-items">
-                            <li onclick="switchView('accounts')" data-view="accounts"><i class="fa-solid fa-user-shield"></i> <span data-i18n="sidebar_accounts">Accounts</span></li>
-                            <li onclick="switchView('characters')" data-view="characters"><i class="fa-solid fa-users"></i> <span data-i18n="sidebar_characters">Characters</span></li>
-                            <li onclick="switchView('loginzone')" data-view="loginzone"><i class="fa-solid fa-desktop"></i> <span data-i18n="sidebar_loginzone">Zona de Logeo</span></li>
-                            <li onclick="switchView('vacantes')" data-view="vacantes"><i class="fa-solid fa-door-open"></i> <span data-i18n="sidebar_vacantes">Vacantes</span></li>
-                        </ul>
+                    <li onclick="switchView('accounts')" data-view="accounts">
+                        <i class="fa-solid fa-user-shield"></i> <span data-i18n="sidebar_accounts">Accounts</span>
                     </li>
-
-                    <!-- Equipamiento & Items -->
-                    <li class="nav-group">
-                        <div class="nav-group-header" onclick="toggleNavGroup(this)">
-                            <div style="display:flex; align-items:center;">
-                                <i class="fa-solid fa-shield-halved"></i>
-                                <span data-i18n="menu_equipment">Equipamiento & Ítems</span>
-                            </div>
-                            <i class="fa-solid fa-chevron-down group-arrow"></i>
-                        </div>
-                        <ul class="nav-group-items">
-                            <li onclick="switchView('gear')" data-view="gear"><i class="fa-solid fa-vest"></i> <span data-i18n="sidebar_gear">Equipamiento</span></li>
-                            <li onclick="switchView('items')" data-view="items"><i class="fa-solid fa-toolbox"></i> <span data-i18n="sidebar_items">Important Items</span></li>
-                            <li onclick="switchView('expiring')" data-view="expiring"><i class="fa-solid fa-hourglass-half"></i> <span data-i18n="sidebar_expiring">Ítems por Expire</span></li>
-                        </ul>
+                    <li onclick="switchView('characters')" data-view="characters">
+                        <i class="fa-solid fa-users"></i> <span data-i18n="sidebar_characters">Characters</span>
                     </li>
-
-                    <!-- Leveo & Actividades -->
-                    <li class="nav-group">
-                        <div class="nav-group-header" onclick="toggleNavGroup(this)">
-                            <div style="display:flex; align-items:center;">
-                                <i class="fa-solid fa-crosshairs"></i>
-                                <span data-i18n="menu_leveling_activities">Leveo & Eventos</span>
-                            </div>
-                            <i class="fa-solid fa-chevron-down group-arrow"></i>
-                        </div>
-                        <ul class="nav-group-items">
-                            <li onclick="switchView('levelzone')" data-view="levelzone"><i class="fa-solid fa-person-falling"></i> <span data-i18n="sidebar_levelzone">Leveling Zone</span></li>
-                            <li onclick="switchView('dailyevent')" data-view="dailyevent"><i class="fa-solid fa-calendar-day"></i> <span data-i18n="sidebar_dailyevent">Daily Events</span></li>
-                            <li onclick="switchView('routines')" data-view="routines"><i class="fa-solid fa-list-check"></i> <span data-i18n="sidebar_routines">Rutinas Diarias</span></li>
-                        </ul>
+                    <li onclick="switchView('loginzone')" data-view="loginzone">
+                        <i class="fa-solid fa-desktop"></i> <span data-i18n="sidebar_loginzone">Zona de Logeo</span>
                     </li>
-
-                    <!-- Herramientas & Extras -->
-                    <li class="nav-group">
-                        <div class="nav-group-header" onclick="toggleNavGroup(this)">
-                            <div style="display:flex; align-items:center;">
-                                <i class="fa-solid fa-sliders"></i>
-                                <span data-i18n="menu_tools">Herramientas & Extras</span>
-                            </div>
-                            <i class="fa-solid fa-chevron-down group-arrow"></i>
-                        </div>
-                        <ul class="nav-group-items">
-                            <li onclick="switchView('contadores')" data-view="contadores"><i class="fa-solid fa-clock"></i> <span data-i18n="sidebar_contadores">Contadores</span></li>
-                            <li onclick="switchView('coupons')" data-view="coupons"><i class="fa-solid fa-ticket"></i> <span data-i18n="sidebar_coupons">Coupons</span></li>
-                            <li onclick="switchView('otp')" data-view="otp"><i class="fa-solid fa-key"></i> <span data-i18n="sidebar_otp">Generador OTP</span></li>
-                        </ul>
-
+                    <li onclick="switchView('vacantes')" data-view="vacantes">
+                        <i class="fa-solid fa-door-open"></i> <span data-i18n="sidebar_vacantes">Vacantes</span>
+                    </li>
+                    <li onclick="switchView('items')" data-view="items">
+                        <i class="fa-solid fa-toolbox"></i> <span data-i18n="sidebar_items">Important Items</span>
+                    </li>
+                    <li onclick="switchView('levelzone')" data-view="levelzone">
+                        <i class="fa-solid fa-person-falling"></i> <span data-i18n="sidebar_levelzone">Leveling Zone</span>
+                    </li>
+                    <li onclick="switchView('dailyevent')" data-view="dailyevent">
+                        <i class="fa-solid fa-calendar-day"></i> <span data-i18n="sidebar_dailyevent">Daily Events</span>
+                    </li>
+                    <li onclick="switchView('contadores')" data-view="contadores">
+                        <i class="fa-solid fa-clock"></i> <span data-i18n="sidebar_contadores">Contadores</span>
+                    </li>
+                    <li onclick="switchView('coupons')" data-view="coupons">
+                        <i class="fa-solid fa-ticket"></i> <span data-i18n="sidebar_coupons">Coupons</span>
+                    </li>
+                    <li onclick="switchView('otp')" data-view="otp">
+                        <i class="fa-solid fa-key"></i> <span data-i18n="sidebar_otp">Generador OTP</span>
                     </li>
                 </ul>
             </div>
@@ -243,15 +206,10 @@
                         <select id="account-filter" onchange="renderCharacters()">
                             <option value="">All Accounts</option>
                         </select>
-                        <div style="display:inline-flex; gap:5px; align-items:center;">
-                            <select id="type-filter" onchange="renderCharacters()" style="min-width:130px;">
-                                <option value="">All Types</option>
-                                <!-- Dynamic options -->
-                            </select>
-                            <button type="button" class="icon-btn" onclick="openConfigModal()" title="Gestionar Categorías" style="height:38px; width:38px; border-radius:10px; border-color:var(--glass-border); flex-shrink:0;">
-                                <i class="fa-solid fa-plus"></i>
-                            </button>
-                        </div>
+                        <select id="type-filter" onchange="renderCharacters()" style="min-width:130px;">
+                            <option value="">All Types</option>
+                            <!-- Dynamic options -->
+                        </select>
                         <select id="class-filter" onchange="renderCharacters()">
                             <option value="">Todas las clases</option>
                             <option value="Vagrant">Vagrant</option>
@@ -352,7 +310,7 @@
 
             <!-- Coupons View -->
             <section id="coupons-view" class="view-section">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2rem; flex-wrap:wrap; gap:10px;">
                     <button class="btn-primary" onclick="openCouponCreateModal()"><i class="fa-solid fa-plus"></i> New
                         Coupon</button>
                 </div>
@@ -367,6 +325,16 @@
 
                 <div id="coupons-grid" class="grid">
                     <!-- Coupon cards or Account/Char list during flow -->
+                </div>
+
+                <!-- Historical / Disabled Coupons Section -->
+                <div id="coupons-history-section" style="margin-top:2.5rem; display:none;">
+                    <h3 style="font-size:1.1rem; opacity:0.85; margin-bottom:1rem; display:flex; align-items:center; gap:8px; border-top:1px solid rgba(255,255,255,0.08); padding-top:1.5rem;">
+                        <i class="fa-solid fa-clock-rotate-left" style="color:var(--primary);"></i> Histórico de Cupones (Deshabilitados / Caducados)
+                    </h3>
+                    <div id="coupons-history-grid" class="grid">
+                        <!-- Disabled/Expired coupons populated dynamically -->
+                    </div>
                 </div>
             </section>
 
@@ -885,6 +853,13 @@
                 <div class="form-group">
                     <label>Code</label>
                     <input type="text" id="coupon-code" required placeholder="EASTER26">
+                </div>
+                <div class="form-group">
+                    <label>Fecha de Caducidad (Opcional)</label>
+                    <input type="date" id="coupon-expiration" style="color-scheme: dark;">
+                    <small style="color:rgba(255,255,255,0.5); display:block; margin-top:4px; font-size:0.78rem;">
+                        Al vencer esta fecha, el cupón pasará automáticamente al histórico como Deshabilitado.
+                    </small>
                 </div>
                 <div class="form-group">
                     <label>Description</label>

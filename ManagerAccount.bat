@@ -3,14 +3,6 @@ chcp 65001 >nul
 title Manager Account - Flyff (Menú Principal)
 setlocal enabledelayedexpansion
 
-:: 1. Solicitar permisos de Administrador
-net session >nul 2>&1
-if %errorLevel% neq 0 (
-    echo Solicitando permisos de administrador para ejecutar el menú de Manager Account...
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process cmd -ArgumentList '/c \"%~dpnx0\"' -Verb RunAs"
-    exit /b
-)
-
 :: Regresar al directorio del script
 cd /d "%~dp0"
 

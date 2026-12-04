@@ -12,7 +12,7 @@ SCHEMA = {
     'daily_events': ['id', 'name', 'description', 'start_date', 'end_date'],
     'daily_event_participants': ['id', 'event_id', 'character_id'],
     'daily_event_progress': ['id', 'participant_id', 'event_date', 'is_completed'],
-    'coupons': ['id', 'code', 'name', 'description'],
+    'coupons': ['id', 'code', 'name', 'description', 'expiration_date', 'enabled'],
     'coupon_redemptions': ['id', 'coupon_id', 'account_id', 'character_id', 'date'],
     'character_gear': ['id', 'character_id', 'gear_category', 'slot', 'item_name', 'refine_level', 'element', 'card_pierce', 'awakening', 'note'],
     'routine_tasks': ['id', 'title', 'frequency', 'category'],
@@ -44,6 +44,7 @@ HEADER_ALIASES = {
     'event_date': ['event_date', 'fecha', 'dia', 'date', 'momento'],
     'is_completed': ['is_completed', 'completado', 'listo', 'done', 'terminado'],
     'code': ['code', 'codigo', 'cod', 'coupon_code', 'cupon'],
+    'enabled': ['enabled', 'habilitado', 'activo', 'is_enabled', 'active'],
     'coupon_id': ['coupon_id', 'id_cupon', 'cupon_id', 'ref_cupon'],
     'date': ['date', 'fecha', 'creado', 'dia', 'timestamp'],
     'gear_category': ['gear_category', 'categoria_gear', 'categoria gear', 'category'],
@@ -55,7 +56,7 @@ HEADER_ALIASES = {
     'awakening': ['awakening', 'awk', 'despertar', 'awakening_stat'],
     'frequency': ['frequency', 'frecuencia', 'periodo'],
     'completed_date': ['completed_date', 'fecha_completado', 'fecha completado'],
-    'expiration_date': ['expiration_date', 'fecha_expiracion', 'vencimiento', 'expira'],
+    'expiration_date': ['expiration_date', 'fecha_expiracion', 'vencimiento', 'expira', 'caducidad', 'fecha_caducidad'],
     'borrowed_to': ['borrowed_to', 'prestado_a', 'prestado a', 'responsable'],
     'status': ['status', 'estado', 'disponibilidad'],
     'tags': ['tags', 'etiquetas', 'etiqueta']
@@ -222,7 +223,12 @@ class ExcelDB:
                     for col_name in columns:
                         if col_name not in existing_headers:
                             # Add missing column
-                            ws.cell(row=1, column=next_col, value=col_name.capitalize())
+                            header_label = 'Habilitado' if col_name == 'enabled' else col_name.capitalize()
+                            ws.cell(row=1, column=next_col, value=header_label)
+                            if table_name == 'coupons' and col_name == 'enabled':
+                                for r_idx in range(2, ws.max_row + 1):
+                                    if any(ws.cell(row=r_idx, column=c_idx).value is not None for c_idx in range(1, next_col)):
+                                        ws.cell(row=r_idx, column=next_col, value=True)
                             next_col += 1
                             changed = True
 
@@ -371,11 +377,23 @@ class ExcelDB:
                     break
         
         if not found_header_match:
-            headers = SCHEMA.get(table_name, [])
+            headers = list(SCHEMA.get(table_name, []))
             header_row_idx = 0
             if not rows:
                 for col_num, title in enumerate(headers, 1):
-                    ws.cell(row=1, column=col_num, value=title)
+                    header_label = 'Habilitado' if title == 'enabled' else title
+                    ws.cell(row=1, column=col_num, value=header_label)
+        else:
+            for col_name in SCHEMA.get(table_name, []):
+                if col_name not in headers:
+                    next_col = len(headers) + 1
+                    header_label = 'Habilitado' if col_name == 'enabled' else col_name.capitalize()
+                    ws.cell(row=header_row_idx + 1, column=next_col, value=header_label)
+                    if table_name == 'coupons' and col_name == 'enabled':
+                        for r_idx in range(header_row_idx + 2, ws.max_row + 1):
+                            if any(ws.cell(row=r_idx, column=c_idx).value is not None for c_idx in range(1, next_col)):
+                                ws.cell(row=r_idx, column=next_col, value=True)
+                    headers.append(col_name)
 
         # 2. RELATIONAL LOOKUP (Account ID -> Email)
         if table_name == 'characters' and 'account_id' in data_dict:
@@ -479,6 +497,17 @@ class ExcelDB:
         if not found_header_match:
             headers = [cls._map_header(cell.value) if (rows and cell.value) else f"col_{j}" for j, cell in enumerate(rows[0] if rows else [])]
             header_row_idx = 0
+
+        for col_name in SCHEMA.get(table_name, []):
+            if col_name not in headers:
+                next_col = len(headers) + 1
+                header_label = 'Habilitado' if col_name == 'enabled' else col_name.capitalize()
+                ws.cell(row=header_row_idx + 1, column=next_col, value=header_label)
+                if table_name == 'coupons' and col_name == 'enabled':
+                    for r_idx in range(header_row_idx + 2, ws.max_row + 1):
+                        if any(ws.cell(row=r_idx, column=c_idx).value is not None for c_idx in range(1, next_col)):
+                            ws.cell(row=r_idx, column=next_col, value=True)
+                headers.append(col_name)
             
         # Identify ID column
         id_col_idx = -1
@@ -523,6 +552,8 @@ class ExcelDB:
 
     @classmethod
     def delete(cls, table_name, record_id):
+        if table_name == 'coupons':
+            return cls.update('coupons', record_id, {'enabled': False}) is not None
         wb, path = cls._get_workbook()
         actual_name = cls._get_actual_sheetname(wb, table_name)
         if not actual_name:
@@ -547,6 +578,17 @@ class ExcelDB:
         if not found_header_match:
             headers = [cls._map_header(cell.value) if (rows and cell.value) else f"col_{j}" for j, cell in enumerate(rows[0] if rows else [])]
             header_row_idx = 0
+
+        for col_name in SCHEMA.get(table_name, []):
+            if col_name not in headers:
+                next_col = len(headers) + 1
+                header_label = 'Habilitado' if col_name == 'enabled' else col_name.capitalize()
+                ws.cell(row=header_row_idx + 1, column=next_col, value=header_label)
+                if table_name == 'coupons' and col_name == 'enabled':
+                    for r_idx in range(header_row_idx + 2, ws.max_row + 1):
+                        if any(ws.cell(row=r_idx, column=c_idx).value is not None for c_idx in range(1, next_col)):
+                            ws.cell(row=r_idx, column=next_col, value=True)
+                headers.append(col_name)
 
         id_col_idx = -1
         for idx, h in enumerate(headers):

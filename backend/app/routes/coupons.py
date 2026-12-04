@@ -4,10 +4,45 @@ from datetime import datetime
 
 bp = Blueprint('coupons', __name__)
 
+def normalize_date_str(val):
+    if not val:
+        return ''
+    if hasattr(val, 'strftime'):
+        return val.strftime('%Y-%m-%d')
+    s = str(val).strip()
+    if ' ' in s:
+        s = s.split(' ')[0]
+    if 'T' in s:
+        s = s.split('T')[0]
+    return s
+
+def is_coupon_enabled(val):
+    if val is None or str(val).strip() == '':
+        return True
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(int(val))
+    s = str(val).strip().lower()
+    if s in ('false', '0', 'no', 'falso', 'deshabilitado', 'inactivo'):
+        return False
+    return True
+
 @bp.route('/api/coupons', methods=['GET'])
 def get_coupons():
     try:
         coupons = ExcelDB.get_all('coupons')
+        today_str = datetime.now().strftime('%Y-%m-%d')
+        for c in coupons:
+            exp_str = normalize_date_str(c.get('expiration_date'))
+            c['expiration_date'] = exp_str
+            enabled = is_coupon_enabled(c.get('enabled'))
+            is_expired = bool(exp_str and len(exp_str) == 10 and exp_str < today_str)
+            if is_expired and enabled:
+                ExcelDB.update('coupons', c.get('id'), {'enabled': False})
+                enabled = False
+            c['enabled'] = enabled
+            c['is_expired'] = is_expired
         return jsonify(coupons)
     except Exception as e:
         from flask import current_app
@@ -21,6 +56,11 @@ def create_coupon():
         if not data.get('name') or not data.get('code'):
             return jsonify({'error': 'Name and Code are required'}), 400
         
+        exp_str = normalize_date_str(data.get('expiration_date'))
+        data['expiration_date'] = exp_str
+        today_str = datetime.now().strftime('%Y-%m-%d')
+        is_expired = bool(exp_str and len(exp_str) == 10 and exp_str < today_str)
+        data['enabled'] = not is_expired
         new_coupon = ExcelDB.insert('coupons', data)
         return jsonify(new_coupon), 201
     except Exception as e:
@@ -31,8 +71,26 @@ def create_coupon():
 @bp.route('/api/coupons/<int:coupon_id>', methods=['DELETE'])
 def delete_coupon(coupon_id):
     try:
-        success = ExcelDB.delete('coupons', coupon_id)
-        return jsonify({'success': success})
+        updated = ExcelDB.update('coupons', coupon_id, {'enabled': False})
+        return jsonify({'success': updated is not None})
+    except Exception as e:
+        from flask import current_app
+        current_app.logger.error(str(e), exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+@bp.route('/api/coupons/<int:coupon_id>/toggle', methods=['PUT'])
+def toggle_coupon(coupon_id):
+    try:
+        data = request.json or {}
+        coupon = ExcelDB.get_by_id('coupons', coupon_id)
+        if not coupon:
+            return jsonify({'error': 'Coupon not found'}), 404
+        current_enabled = is_coupon_enabled(coupon.get('enabled'))
+        new_enabled = data.get('enabled') if 'enabled' in data else (not current_enabled)
+        updated = ExcelDB.update('coupons', coupon_id, {'enabled': bool(new_enabled)})
+        if updated:
+            updated['enabled'] = is_coupon_enabled(updated.get('enabled'))
+        return jsonify({'success': True, 'coupon': updated})
     except Exception as e:
         from flask import current_app
         current_app.logger.error(str(e), exc_info=True)
